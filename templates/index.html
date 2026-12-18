@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Attendance</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    .card { background: #fff; padding: 32px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.1); width: 90%; max-width: 380px; }
+    h1 { font-size: 22px; margin: 0 0 8px; text-align: center; }
+    p { color: #555; text-align: center; margin: 0 0 20px; font-size: 14px; }
+    label { display: block; margin-bottom: 6px; font-weight: bold; font-size: 14px; }
+    input { width: 100%; padding: 10px; margin-bottom: 16px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; background: #2563eb; color: #fff; border: 0; border-radius: 8px; font-size: 16px; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .error { background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 8px; margin-bottom: 16px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Smart Attendance</h1>
+    <p>Register your attendance for today's lecture.</p>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="POST" action="/register">
+      <label for="name">Full Name</label>
+      <input id="name" name="name" type="text" required>
+      <label for="student_id">Student ID</label>
+      <input id="student_id" name="student_id" type="text" required>
+      <button type="submit">Register Attendance</button>
+    </form>
+  </div>
+</body>
+</html>
