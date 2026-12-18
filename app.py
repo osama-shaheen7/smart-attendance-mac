@@ -8,9 +8,13 @@ import re
 import shlex
 import time
 import socket
+import threading
 
 app = Flask(__name__)
 DATA_FILE = "attendance.json"
+# Serializes load-check-save so simultaneous registrations cannot
+# overwrite each other (Flask serves requests in threads).
+DATA_LOCK = threading.Lock()
 
 def load_data():
     if os.path.exists(DATA_FILE):
@@ -52,24 +56,35 @@ def get_mac_from_ip(ip):
         system = platform.system().lower()
         arp_cmd = "arp -a" if system == "windows" else "arp -n"
         proc = subprocess.run(shlex.split(arp_cmd), capture_output=True, text=True)
-        arp_output = proc.stdout
-        mac_regex = re.compile(r"([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})")
-        for line in arp_output.splitlines():
-            if ip in line:
-                m = mac_regex.search(line)
-                if m:
-                    return m.group(0).lower()
+        return parse_mac_from_arp(proc.stdout, ip)
     except Exception as e:
         print("get_mac_from_ip error:", e)
     return "unknown"
 
+def parse_mac_from_arp(arp_output, ip):
+    """Return the MAC for exactly this IP from ARP output, or "unknown".
+
+    The IP must match a whole token, so 10.0.0.1 never matches the line
+    for 10.0.0.15 (substring matching bound the wrong device).
+    """
+    mac_regex = re.compile(r"([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})")
+    for line in arp_output.splitlines():
+        tokens = [t.strip("(),;") for t in line.split()]
+        if ip in tokens:
+            m = mac_regex.search(line)
+            if m:
+                return m.group(0).lower()
+    return "unknown"
+
+
 def determine_device_key(ip, cookies):
-    device_id = cookies.get('device_id')
-    if device_id:
-        return device_id, None
+    """One identity rule for every route: MAC, then device cookie, then IP."""
     mac = get_mac_from_ip(ip)
     if mac and mac != "unknown":
         return mac, mac
+    device_id = cookies.get('device_id')
+    if device_id:
+        return device_id, None
     return ip, None
 
 def create_hotspot():
@@ -108,34 +123,34 @@ def index():
 @app.route('/register', methods=['POST'])
 def register():
     ip = request.remote_addr
-    data = load_data()
     today = datetime.now().strftime("%Y-%m-%d")
     name = request.form.get('name', '').strip()
     student_id = request.form.get('student_id', '').strip()
     if not name or not student_id:
         return redirect('/')
-    if today in data:
-        for record in data[today].values():
+    device_key, mac = determine_device_key(ip, request.cookies)
+    # Hold the lock across load-check-save: two students registering in
+    # the same second must not read the same old file and erase each other.
+    with DATA_LOCK:
+        data = load_data()
+        day = data.setdefault(today, {})
+        for record in day.values():
             if record.get("student_id") == student_id:
                 return render_template("index.html", error="Student Already Registered Today ❌.")
-    mac = get_mac_from_ip(ip)
-    cookie_device = request.cookies.get('device_id')
-    if mac and mac != "unknown":
-        device_key = mac
-    elif cookie_device:
-        device_key = cookie_device
-    else:
-        device_key = ip
-    if today not in data:
-        data[today] = {}
-    data[today][device_key] = {
-        "name": name,
-        "student_id": student_id,
-        "ip": ip,
-        "time": datetime.now().strftime("%H:%M:%S"),
-        "mac": mac if mac and mac != "unknown" else ip
-    }
-    save_data(data)
+        if device_key in day:
+            # Never overwrite: a second student on the same device is
+            # rejected instead of silently erasing the first record.
+            return render_template(
+                "index.html",
+                error="This device is already registered today ❌.")
+        day[device_key] = {
+            "name": name,
+            "student_id": student_id,
+            "ip": ip,
+            "time": datetime.now().strftime("%H:%M:%S"),
+            "mac": mac if mac else ip
+        }
+        save_data(data)
     resp = make_response(redirect('/attendance'))
     resp.set_cookie('device_id', device_key, max_age=60*60*24*365)
     return resp

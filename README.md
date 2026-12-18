@@ -4,6 +4,8 @@ Graduation project — Faculty of Computer Science and Information Systems, Octo
 
 **My role: Backend & Network Logic** — MAC-to-student device binding, verification flow, and attendance recording.
 
+Graduation project with 7 teammates — Faculty of Computer Science and Information Systems, October 6 University (2025/2026). This repository contains the Flask application (backend, MAC-address device binding, and attendance recording flow), maintained by Osama Shaheen.
+
 ## The problem
 
 Taking attendance manually in lectures is slow, and a student can register attendance for an absent friend (proxy attendance). This system ties attendance to the student's physical device on the lecture's local network.
@@ -40,6 +42,15 @@ python app.py
 ```
 
 > Change the default hotspot password — do not use the placeholder in a real lecture.
+
+## Tests
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest -q
+```
+
+CI (GitHub Actions) runs the test suite on every push.
 
 ## Honest limitations
 
